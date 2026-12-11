@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { index } from "../src/capsule/layout.js";
+import { issue, reopen, review } from "../src/dispatch/witness.js";
+import { sourceLookup } from "../src/dispatch/source.js";
+import { shift } from "../src/quality/shift.js";
+import { batch, capsule, recipe } from "../tests/case.js";
+
+const first = capsule("SealedControl", 12n, recipe());
+const other = capsule("SecondBatch", 19n, recipe(), 123);
+const mid = index(other.bytes).entries[1];
+other.bytes[mid.offset + 8] ^= 1;
+const status = review([first, other]);
+assert.deepEqual(status.capsules[1].issues.map(row => row.code), ["entry-content", "footer"]);
+const report = shift(status);
+assert.deepEqual(report.accepted.map(row => row.batch), [batch]);
+assert.deepEqual(report.pending.map(row => row.batch), [123]);
+const proof = issue([first, other], batch);
+assert.deepEqual(reopen([first], proof), { verified: true });
+assert.equal(sourceLookup([first], proof, "step").found.length, 2);
+assert.throws(() => issue([first, other], 123), /not cleared/);
+console.log(JSON.stringify({ report, signature: proof.signature }));

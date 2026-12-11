@@ -97,3 +97,18 @@ test("CLI runs destination handover and then checks a matching acknowledgment", 
   assert.equal(accepted.complete, true);
   assert.equal(accepted.acknowledgedUnits, 60);
 });
+
+test("CLI reconcile recovers a damaged head directory from the tail backup", async t => {
+  const { run, manifest, path } = await workspace(t);
+  const { wrap } = await import("../src/capsule/layout.js");
+  const { encode } = await import("../src/capsule/payload.js");
+  const backed = wrap(31n, recipe().map((row, i) => encode(batch, i % 2 ? 1 : 2, row)), { backup: true });
+  const damaged = Buffer.from(backed);
+  damaged[24 + 32] = 99;
+  await writeFile(path("sample.bin"), damaged);
+  const result = JSON.parse((await run("reconcile", manifest)).stdout);
+  const capsuleReport = result.capsules[0];
+  assert.equal(capsuleReport.backup.status, "verified");
+  assert.ok(capsuleReport.recovered.some((row: { disposition: string }) => row.disposition === "recovered"));
+  assert.equal(capsuleReport.batches[0].state, "accepted");
+});

@@ -10,6 +10,7 @@ import { csvReport, operatingReport } from "./quality/report.js";
 import { parsePlan, plan } from "./dispatch/plan.js";
 import { openBundle, packTicket, type Bundle } from "./dispatch/compact.js";
 import { acknowledge, checkHandover, handover, type Acknowledgment, type Ticket } from "./dispatch/handover.js";
+import { reconcile } from "./capsule/salvage.js";
 
 function batchNumber(raw: string): number {
   const result = Number(raw);
@@ -44,6 +45,16 @@ async function operational(args: string[]): Promise<boolean> {
   if (action === "exceptions") {
     operands(args, 2);
     output(exceptions(review(await loadManifest(manifest))));
+    return true;
+  }
+  if (action === "reconcile") {
+    operands(args, 2);
+    const reports = reconcile(await loadManifest(manifest));
+    if (reports.some(report => report.pending.length || report.conflicts.length ||
+        report.batches.some(batch => batch.state === "held"))) {
+      process.exitCode = 1;
+    }
+    output({ capsules: reports });
     return true;
   }
   if (action === "delta") {
